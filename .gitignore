@@ -46,3 +46,4 @@ app.*.map.json
 test/failures/
 # local API key - never commit
 tool/.env
+test/goldens/
