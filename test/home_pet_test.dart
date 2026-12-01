@@ -6,9 +6,13 @@ import 'package:math_quest/screens/home.dart';
 import 'package:math_quest/screens/pets_house.dart';
 import 'package:math_quest/store.dart';
 import 'package:math_quest/widgets/pet_visit.dart';
+import 'package:math_quest/widgets/pet_video_stage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
+  setUp(() => kPetVideoEnabled = false);
+  tearDown(() => kPetVideoEnabled = true);
+
   setUp(() {
     SharedPreferences.setMockInitialValues({});
   });

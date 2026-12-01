@@ -3,9 +3,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:math_quest/main.dart';
 import 'package:math_quest/widgets/island_video_background.dart';
 import 'package:math_quest/store.dart';
+import 'package:math_quest/widgets/pet_video_stage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
+  setUp(() => kPetVideoEnabled = false);
+  tearDown(() => kPetVideoEnabled = true);
+
   setUp(() => kIslandVideoEnabled = false);
   tearDown(() => kIslandVideoEnabled = true);
 

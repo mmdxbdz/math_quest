@@ -1,6 +1,8 @@
+import 'dart:async';
 import 'dart:math';
 import 'package:flutter/material.dart';
 import '../pets.dart';
+import '../widgets/pet_video_stage.dart';
 import '../soundfx.dart';
 import '../speech.dart';
 import '../store.dart';
@@ -986,7 +988,7 @@ class _PetRoomView extends StatefulWidget {
 }
 
 class _PetRoomViewState extends State<_PetRoomView> {
-  static const double _h = 264;
+  static const double _h = 300; // 视频模式下房间要高一点才像真场景
   static const double _floorH = 80;
 
   /// 宠物在房间里的显示尺寸
@@ -998,6 +1000,83 @@ class _PetRoomViewState extends State<_PetRoomView> {
 
   /// 拖动中的临时位置（0~1）
   final Map<String, Offset> _drag = {};
+
+  /// 视频模式：当前播哪一段动作
+  PetClip _clip = PetClip.idle;
+  int _lastToken = -1;
+  final List<Timer> _actTimers = [];
+
+  void _clearActTimers() {
+    for (final t in _actTimers) {
+      t.cancel();
+    }
+    _actTimers.clear();
+  }
+
+  void _setClip(PetClip c) {
+    if (!mounted || _clip == c) return;
+    setState(() => _clip = c);
+  }
+
+  /// 动作 -> 视频片段：吃饭三口，喝完回 idle，睡觉就一直睡
+  void _syncVideo(_PetAct act, int token) {
+    if (!kPetVideoEnabled || token == _lastToken) return;
+    _lastToken = token;
+    _clearActTimers();
+    switch (act) {
+      case _PetAct.eat:
+        _setClip(PetClip.eat);
+        for (final ms in const [500, 1100, 1700]) {
+          _actTimers.add(Timer(Duration(milliseconds: ms), () {
+            if (mounted) widget.onBite();
+          }));
+        }
+        _actTimers.add(Timer(const Duration(milliseconds: 3000), () {
+          _setClip(PetClip.idle);
+        }));
+        break;
+      case _PetAct.drink:
+        _setClip(PetClip.drink);
+        _actTimers.add(Timer(const Duration(milliseconds: 1600), () {
+          widget.onSip();
+        }));
+        _actTimers.add(Timer(const Duration(milliseconds: 2400), () {
+          _setClip(PetClip.idle);
+        }));
+        break;
+      case _PetAct.sleep:
+        _setClip(PetClip.sleep);
+        break;
+      case _PetAct.wake:
+      case _PetAct.idle:
+        _setClip(PetClip.idle);
+        break;
+    }
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    if (kPetVideoEnabled) {
+      // 一进门先打个招呼
+      _clip = PetClip.happy;
+      _actTimers.add(Timer(const Duration(milliseconds: 1800), () {
+        _setClip(PetClip.idle);
+      }));
+    }
+  }
+
+  @override
+  void didUpdateWidget(_PetRoomView old) {
+    super.didUpdateWidget(old);
+    _syncVideo(widget.act, widget.actToken);
+  }
+
+  @override
+  void dispose() {
+    _clearActTimers();
+    super.dispose();
+  }
 
   /// 把"碗中心的像素位置"换算成宠物左边的归一化位置
   double _anchor(double roomW, double centerPx) {
@@ -1130,6 +1209,34 @@ class _PetRoomViewState extends State<_PetRoomView> {
           final w = c.maxWidth;
           return Stack(
             children: [
+              // 视频模式：整屏铺满"真实的房间 + 真实动作的宠物"
+              if (kPetVideoEnabled)
+                Positioned.fill(
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: widget.onPetTap,
+                    child: PetVideoStage(clip: _clip, fit: BoxFit.cover),
+                  ),
+                ),
+              // 视频模式下用房间色调轻轻压一层，切换房间看得出区别
+              if (kPetVideoEnabled)
+                Positioned.fill(
+                  child: IgnorePointer(
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          colors: [
+                            room.wall.first.withValues(alpha: room.id == 'living' ? 0.0 : 0.10),
+                            room.wall.last.withValues(alpha: room.id == 'living' ? 0.0 : 0.16),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              if (!kPetVideoEnabled) ...[
               // 墙
               Positioned.fill(
                 child: Container(
@@ -1189,13 +1296,15 @@ class _PetRoomViewState extends State<_PetRoomView> {
                   ),
                 ),
               ),
+              ],
               // 家具（可以拖动）
               for (final slot in room.slots) ...[
                 if (store.giftPlacedAt(room.id, slot.type) != null)
                   _draggableItem(room, slot, w),
               ],
-              // 宠物（它自己会在屋里走）
-              Positioned.fill(
+              // 宠物（它自己会在屋里走）：视频模式下宠物在片子里，不再画一层
+              if (!kPetVideoEnabled)
+                Positioned.fill(
                 child: Stack(
                   clipBehavior: Clip.none,
                   children: [
@@ -1219,9 +1328,54 @@ class _PetRoomViewState extends State<_PetRoomView> {
                 ),
               ),
               // 食盒（画在宠物前面：看着就像它站在自己碗后面吃）
-              _foodBowl(w),
-              // 水碗（右边，点一下就去喝水）
-              _waterBowl(w),
+              // 视频模式：碗在片子里，这里只挂一枚"还有几份粮食"的小牌子
+              if (kPetVideoEnabled)
+                Positioned(
+                  left: 10,
+                  bottom: 10,
+                  child: GestureDetector(
+                    key: const ValueKey('pet-food-chip'),
+                    behavior: HitTestBehavior.opaque,
+                    onTap: store.foodLeft > 0
+                        ? widget.onFoodTap
+                        : widget.onRefillTap,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 9, vertical: 5),
+                      decoration: BoxDecoration(
+                        color: Colors.white.withValues(alpha: 0.9),
+                        borderRadius: BorderRadius.circular(999),
+                        boxShadow: [
+                          BoxShadow(
+                            color: Colors.black.withValues(alpha: 0.18),
+                            blurRadius: 6,
+                            offset: const Offset(0, 2),
+                          ),
+                        ],
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(widget.pet.species.food,
+                              style: const TextStyle(fontSize: 13)),
+                          const SizedBox(width: 4),
+                          Text(
+                            store.foodLeft > 0
+                                ? '×${store.foodLeft}'
+                                : '点我装粮',
+                            style: const TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w800,
+                              color: Color(0xFF6B5B4B),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              if (!kPetVideoEnabled) _foodBowl(w),              // 水碗（右边，点一下就去喝水）
+              if (!kPetVideoEnabled) _waterBowl(w),
               // 欢迎的爱心
               for (var i = 0; i < 5; i++)
                 AnimatedBuilder(
