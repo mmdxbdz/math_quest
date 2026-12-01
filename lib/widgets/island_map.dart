@@ -3,25 +3,29 @@ import 'package:flutter/material.dart';
 import '../content/curriculum.dart';
 import '../models.dart';
 import '../store.dart';
+import 'island_video_background.dart';
 
 const List<String> kStageNames = ['基础', '提高', '挑战'];
 
-/// 底图：AI 渲染的黏土岛（当前是带水印的占位图，换成无水印同构图的即可）
-const String kIslandArt = 'assets/map_island.png';
-const Size kIslandArtSize = Size(1080, 1080);
+/// 底图：AI 生成的黏土岛（竖版 1080x1920）
+const String kIslandArt = 'assets/island_art.jpg';
+const Size kIslandArtSize = Size(1080, 1920);
 
-/// 关卡在底图上的位置（归一化坐标，从山脚一路到山顶）
+/// 会动的底图（5 秒循环，只有水波/云/树叶动，镜头不动）
+const String kIslandVideo = 'assets/island_loop.mp4';
+
+/// 关卡在底图上的位置（归一化坐标，从山脚的石阶一路盘旋到城堡前）
 const List<Offset> kLevelSpots = [
-  Offset(0.463, 0.769), // 石阶口
-  Offset(0.574, 0.639), // 木桥头
-  Offset(0.672, 0.576), // 绿色台
-  Offset(0.669, 0.456), // 粉紫台
-  Offset(0.546, 0.428), // 青色台
-  Offset(0.341, 0.435), // 蓝色台
-  Offset(0.437, 0.298), // 黄色台
-  Offset(0.318, 0.372), // 左下小台
-  Offset(0.531, 0.245), // 高处绿台
-  Offset(0.614, 0.199), // 灯塔前粉台
+  Offset(0.700, 0.735), // 右下石阶
+  Offset(0.500, 0.672), // 木桥
+  Offset(0.800, 0.610), // 右下绿台
+  Offset(0.278, 0.620), // 左下粉台
+  Offset(0.745, 0.578), // 右侧黄台
+  Offset(0.278, 0.545), // 左侧绿台
+  Offset(0.730, 0.530), // 右侧橙台
+  Offset(0.306, 0.495), // 左侧黄台
+  Offset(0.689, 0.470), // 右侧玫红台
+  Offset(0.398, 0.437), // 顶部粉台
 ];
 
 /// 一关 = 一个课时的一个阶段（基础 / 提高 / 挑战）
@@ -168,7 +172,7 @@ class _IslandMapState extends State<IslandMap>
       final start = (_page * perPage).clamp(0, max(0, count - 1)).toInt();
       final shown = all.sublist(start, min(start + perPage, count));
 
-      final radius = max(15.0, art.width * 0.038);
+      final radius = max(14.0, art.width * 0.035);
 
       final spots = <_Spot>[];
       for (var i = 0; i < shown.length; i++) {
@@ -194,11 +198,11 @@ class _IslandMapState extends State<IslandMap>
         clipBehavior: Clip.hardEdge,
         children: [
           Positioned.fill(
-            child: Image.asset(
-              kIslandArt,
-              fit: BoxFit.cover,
-              filterQuality: FilterQuality.medium,
-              errorBuilder: (_, __, ___) => const _FallbackBackground(),
+            child: IgnorePointer(
+              child: IslandVideoBackground(
+                videoAsset: kIslandVideo,
+                posterAsset: kIslandArt,
+              ),
             ),
           ),
           Positioned.fill(
@@ -542,23 +546,4 @@ class _SpotPainter extends CustomPainter {
       (spots.isNotEmpty &&
           old.spots.isNotEmpty &&
           old.spots.first.level.index != spots.first.level.index);
-}
-
-/// 底图缺失时的兜底
-class _FallbackBackground extends StatelessWidget {
-  const _FallbackBackground();
-
-  @override
-  Widget build(BuildContext context) {
-    return const DecoratedBox(
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [Color(0xFF8FD3F4), Color(0xFFC8ECFA), Color(0xFF9FE3D2)],
-        ),
-      ),
-      child: SizedBox.expand(),
-    );
-  }
 }
