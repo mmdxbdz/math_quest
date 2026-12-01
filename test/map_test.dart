@@ -1,4 +1,4 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:math_quest/content/curriculum.dart';
 import 'package:math_quest/store.dart';
@@ -37,7 +37,7 @@ void main() {
   setUp(() => kIslandVideoEnabled = false);
   tearDown(() => kIslandVideoEnabled = true);
 
-  test('底图按 cover 铺满，10 个关卡位都落在可见区内', () {
+  test('底图按 cover 铺满，10 级台阶都在可见区内', () {
     const box = Size(390, 844);
     final art = coverRect(box, kIslandArtSize);
     expect(art.height, closeTo(844, 0.5));
@@ -47,7 +47,12 @@ void main() {
     for (final s in kLevelSpots) {
       final p = Offset(art.left + s.dx * art.width, art.top + s.dy * art.height);
       expect(p.dx, inInclusiveRange(40.0, 350.0), reason: '圆盘要留在屏幕内: $s');
-      expect(p.dy, inInclusiveRange(100.0, 780.0), reason: '圆盘不要被顶部胶囊挡住: $s');
+      expect(p.dy, inInclusiveRange(120.0, 800.0), reason: '别被顶部胶囊和底部提示挡住: $s');
+    }
+    // 台阶是从山脚到山顶排的：后面的应该更高（y 更小）
+    for (var i = 1; i < kLevelSpots.length; i++) {
+      expect(kLevelSpots[i].dy, lessThan(kLevelSpots[i - 1].dy),
+          reason: '第 $i 级台阶应该比上一级高');
     }
   });
 
@@ -58,64 +63,86 @@ void main() {
     await tester.pumpWidget(wrap(store, (l) => tapped = l));
     await tester.pump(const Duration(milliseconds: 100));
 
-    await tester.tap(find.byKey(const ValueKey('lvl-0')));
+    await tester.tap(find.byKey(const ValueKey('lvl-0')), warnIfMissed: false);
     await tester.pump();
     expect(tapped?.index, 0);
     expect(tapped?.stage, 0, reason: '阶段索引必须是 0..2，跟 orderedLevelKeys 一致');
     expect(tapped?.unlocked, isTrue);
   });
 
-  testWidgets('每页 10 关，翻页能看到全部 78 关', (tester) async {
+  testWidgets('一次爬一级台阶：窗口往后挪一关，没有翻页', (tester) async {
     phone(tester);
     final store = await freshStore();
-    MapLevel? tapped;
-    await tester.pumpWidget(wrap(store, (l) => tapped = l));
+    await tester.pumpWidget(wrap(store, (_) {}));
     await tester.pump(const Duration(milliseconds: 100));
 
+    // 一上来：山脚是第 1 关，上面三级是接下来要过的
     expect(find.byKey(const ValueKey('lvl-0')), findsOneWidget);
     expect(find.byKey(const ValueKey('lvl-9')), findsOneWidget);
     expect(find.byKey(const ValueKey('lvl-10')), findsNothing);
-    expect(find.textContaining('1-10 / 78'), findsOneWidget);
+    expect(find.textContaining('第 1 / 78 关'), findsOneWidget);
 
-    await tester.tap(find.byKey(const ValueKey('page-next')));
-    await tester.pump(const Duration(milliseconds: 50));
+    // 往上爬一级
+    await tester.tap(find.byKey(const ValueKey('step-up')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
     expect(find.byKey(const ValueKey('lvl-0')), findsNothing);
     expect(find.byKey(const ValueKey('lvl-10')), findsOneWidget);
-    expect(find.byKey(const ValueKey('lvl-19')), findsOneWidget);
-    expect(find.textContaining('11-20 / 78'), findsOneWidget);
+    expect(find.textContaining('第 1 / 78 关'), findsOneWidget,
+        reason: '爬台阶不改变"当前关"，只改变视野');
 
-    await tester.tap(find.byKey(const ValueKey('lvl-10')));
+    // 往下退一级
+    await tester.tap(find.byKey(const ValueKey('step-down')));
     await tester.pump();
-    expect(tapped?.index, 10);
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.byKey(const ValueKey('lvl-0')), findsOneWidget);
 
-    for (var i = 0; i < 6; i++) {
-      await tester.tap(find.byKey(const ValueKey('page-next')));
-      await tester.pump(const Duration(milliseconds: 50));
-    }
-    expect(find.textContaining('71-78 / 78'), findsOneWidget);
-    expect(find.byKey(const ValueKey('lvl-77')), findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey('page-prev')));
-    await tester.pump(const Duration(milliseconds: 50));
-    expect(find.textContaining('61-70 / 78'), findsOneWidget);
+    // 最底下一级已经到底了，再退还是原地
+    await tester.tap(find.byKey(const ValueKey('step-down')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.byKey(const ValueKey('lvl-0')), findsOneWidget);
   });
 
-  testWidgets('进度推进后当前关高亮，点过去能拿到正确的关', (tester) async {
+  testWidgets('竖划往上也能爬一级，横划只转岛不换关', (tester) async {
     phone(tester);
     final store = await freshStore();
-    for (final k in orderedLevelKeys.take(4)) {
+    await tester.pumpWidget(wrap(store, (_) {}));
+    await tester.pump(const Duration(milliseconds: 100));
+
+    // 竖划（手指往上）→ 爬一级
+    await tester.drag(find.byType(IslandMap), const Offset(0, -140));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.byKey(const ValueKey('lvl-10')), findsOneWidget);
+    expect(find.byKey(const ValueKey('lvl-0')), findsNothing);
+
+    // 横划（转岛）→ 关卡不变
+    final before = find.byKey(const ValueKey('lvl-10')).evaluate().length;
+    await tester.drag(find.byType(IslandMap), const Offset(-150, 0));
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(find.byKey(const ValueKey('lvl-10')).evaluate().length, before);
+    expect(find.byKey(const ValueKey('lvl-0')), findsNothing);
+  });
+
+  testWidgets('进度推进后当前关自动出现在台阶上', (tester) async {
+    phone(tester);
+    final store = await freshStore();
+    for (final k in orderedLevelKeys.take(8)) {
       store.finishLevel(k, 2);
     }
     MapLevel? tapped;
     await tester.pumpWidget(wrap(store, (l) => tapped = l));
     await tester.pump(const Duration(milliseconds: 100));
 
-    await tester.tap(find.byKey(const ValueKey('lvl-4')));
+    // 通到第 9 关（索引 8）：它必须出现在当前视野里
+    expect(find.byKey(const ValueKey('lvl-8')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('lvl-8')), warnIfMissed: false);
     await tester.pump();
-    expect(tapped?.index, 4);
-    expect(tapped?.current, isTrue, reason: '橙色呼吸光那一关就是当前关');
-    expect(tapped?.stars, 0);
+    expect(tapped?.index, 8);
+    expect(tapped?.current, isTrue);
 
-    await tester.tap(find.byKey(const ValueKey('lvl-3')));
+    await tester.tap(find.byKey(const ValueKey('lvl-3')), warnIfMissed: false);
     await tester.pump();
     expect(tapped?.stars, 2);
   });

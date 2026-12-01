@@ -7,25 +7,25 @@ import 'island_video_background.dart';
 
 const List<String> kStageNames = ['基础', '提高', '挑战'];
 
-/// 底图：AI 生成的黏土岛（竖版 1080x1920）
+/// 底图（竖版 1080x1920）
 const String kIslandArt = 'assets/island_art.jpg';
 const Size kIslandArtSize = Size(1080, 1920);
 
-/// 会动的底图（5 秒循环，只有水波/云/树叶动，镜头不动）
+/// 会动的底图（10 秒无缝循环：正放 + 倒放）
 const String kIslandVideo = 'assets/island_loop.mp4';
 
-/// 关卡在底图上的位置（归一化坐标，从山脚的石阶一路盘旋到城堡前）
+/// 10 级台阶在底图上的位置（归一化坐标，从山脚到山顶）
 const List<Offset> kLevelSpots = [
-  Offset(0.700, 0.735), // 右下石阶
-  Offset(0.500, 0.672), // 木桥
-  Offset(0.800, 0.610), // 右下绿台
-  Offset(0.278, 0.620), // 左下粉台
-  Offset(0.745, 0.578), // 右侧黄台
-  Offset(0.278, 0.545), // 左侧绿台
-  Offset(0.730, 0.530), // 右侧橙台
-  Offset(0.306, 0.495), // 左侧黄台
-  Offset(0.689, 0.470), // 右侧玫红台
-  Offset(0.398, 0.437), // 顶部粉台
+  Offset(0.620, 0.870), // 山脚石板路
+  Offset(0.545, 0.790), // 第一个弯
+  Offset(0.470, 0.735), // 第一段石阶
+  Offset(0.400, 0.688), // 圆形花坛台
+  Offset(0.560, 0.645), // 右侧平台
+  Offset(0.600, 0.615), // 右中平台
+  Offset(0.500, 0.570), // 中间石阶
+  Offset(0.445, 0.530), // 中上平台
+  Offset(0.520, 0.500), // 上层石阶
+  Offset(0.455, 0.440), // 灯塔前平台
 ];
 
 /// 一关 = 一个课时的一个阶段（基础 / 提高 / 挑战）
@@ -80,11 +80,12 @@ Rect coverRect(Size box, Size image) {
   );
 }
 
-/// 首页地图：黏土岛底图 + 代码实时驱动的关卡圆盘
+/// 首页地图：会转的黏土岛 + 一级一级往上爬的关卡圆盘
 ///
-/// 底图是离线渲染好的插画（所以有那种柔和的黏土质感）；
-/// 关卡、数字、星星、上锁、当前关呼吸光、点击热区全部由代码实时画，
-/// 进度一变画面就跟着变。
+/// 交互：
+///  - 左右拖：整个岛做透视旋转（±25°）
+///  - 上下拖：一次爬一级台阶，圆盘顺着台阶往上挪，没有翻页
+///  - 点圆盘：进关
 class IslandMap extends StatefulWidget {
   final ProgressStore store;
   final void Function(MapLevel) onStartLevel;
@@ -103,24 +104,38 @@ class IslandMap extends StatefulWidget {
   State<IslandMap> createState() => _IslandMapState();
 }
 
-class _IslandMapState extends State<IslandMap>
-    with SingleTickerProviderStateMixin {
-  /// 当前翻到第几页（每页 10 关），-1 = 还没定位过
-  int _page = -1;
-
-  void _goPage(int p, int pageCount) {
-    final next = p.clamp(0, pageCount - 1);
-    if (next != _page) setState(() => _page = next);
-  }
-
+class _IslandMapState extends State<IslandMap> with TickerProviderStateMixin {
   late final AnimationController _pulse = AnimationController(
     vsync: this,
     duration: const Duration(milliseconds: 1600),
   )..repeat(reverse: true);
 
+  /// 爬一级台阶的动画
+  late final AnimationController _climbCtrl = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 320),
+    value: 1,
+  );
+
+  /// 最下面那级台阶上放第几关（-1 = 还没定位）
+  int _start = -1;
+  int _prevStart = -1;
+
+  /// 岛的转向（左右拖）
+  double _rotY = 0;
+
+  /// 上次看到的当前关（用来判断要不要重新对准台阶）
+  int _lastCur = -1;
+
+  /// 竖直拖动累计，每过一格就爬一级
+  double _dragAccum = 0;
+
+  static const double _stepPx = 62;
+
   @override
   void dispose() {
     _pulse.dispose();
+    _climbCtrl.dispose();
     super.dispose();
   }
 
@@ -152,6 +167,89 @@ class _IslandMapState extends State<IslandMap>
     return out;
   }
 
+  /// 第 i 级台阶的归一化位置（越界时按台阶方向外推，方便动画滑进滑出）
+  Offset _spotAt(int i) {
+    final n = kLevelSpots.length;
+    if (i >= 0 && i < n) return kLevelSpots[i];
+    if (i < 0) {
+      final d = kLevelSpots[1] - kLevelSpots[0];
+      return kLevelSpots[0] + d * i.toDouble();
+    }
+    final d = kLevelSpots[n - 1] - kLevelSpots[n - 2];
+    return kLevelSpots[n - 1] + d * (i - n + 1).toDouble();
+  }
+
+  /// 让当前关留在台阶上（关卡推进后自动爬上去）
+  void _ensureVisible(int curIdx, int count) {
+    final n = kLevelSpots.length;
+    final want = (curIdx - (n - 4)).clamp(0, max(0, count - n)).toInt();
+    if (_start < 0) {
+      _start = want;
+      _prevStart = want;
+      _lastCur = curIdx;
+      return;
+    }
+    // 只有"当前关"变了才重新对准台阶，免得手动爬台阶被拽回去
+    if (_lastCur != curIdx) {
+      _lastCur = curIdx;
+      if (_start != want) {
+        _prevStart = _start;
+        _start = want;
+        _climbCtrl.forward(from: 0);
+      }
+    }
+  }
+
+  void _goStep(int delta, int count) {
+    final n = kLevelSpots.length;
+    if (_start < 0) return;
+    final next = (_start + delta).clamp(0, max(0, count - n)).toInt();
+    if (next == _start) return;
+    setState(() {
+      _prevStart = _start;
+      _start = next;
+    });
+    _climbCtrl.forward(from: 0);
+  }
+
+  /// 每一帧上圆盘的实际位置（绘制和点击共用）
+  List<_Spot> _layout(List<MapLevel> all, Size size, Rect art, double radius) {
+    final n = kLevelSpots.length;
+    final t = Curves.easeOutCubic.transform(_climbCtrl.value);
+    final prev = _prevStart < 0 ? _start : _prevStart;
+    final lo = min(prev, _start);
+    final hi = max(prev, _start) + n - 1;
+
+    // 岛转起来时，台阶上的圆盘跟着往里收一点，避免和底图脱节
+    final cx = size.width / 2;
+    final pull = (1 - cos(_rotY)) * 0.95;
+
+    final out = <_Spot>[];
+    for (var l = lo; l <= hi; l++) {
+      if (l < 0 || l >= all.length) continue;
+      final a = l - prev;
+      final b = l - _start;
+      final inA = a >= 0 && a <= n - 1;
+      final inB = b >= 0 && b <= n - 1;
+      if (!inA && !inB) continue;
+
+      final p = Offset.lerp(_spotAt(a), _spotAt(b), t)!;
+      final vis = (inA ? 1.0 : 0.0) * (1 - t) + (inB ? 1.0 : 0.0) * t;
+
+      var at = Offset(art.left + p.dx * art.width, art.top + p.dy * art.height);
+      if (pull > 0.001) {
+        at = Offset(at.dx - (at.dx - cx) * pull, at.dy);
+      }
+      out.add(_Spot(
+        level: all[l],
+        at: at,
+        r: radius,
+        opacity: vis,
+      ));
+    }
+    return out;
+  }
+
   @override
   Widget build(BuildContext context) {
     return LayoutBuilder(builder: (context, c) {
@@ -162,87 +260,74 @@ class _IslandMapState extends State<IslandMap>
       final count = all.length;
       var curIdx = all.indexWhere((l) => l.current);
       if (curIdx < 0) curIdx = 0;
-
-      // 每 10 关一页（正好对上岛上 10 块台子）
-      final perPage = kLevelSpots.length;
-      final pageCount = max(1, (count + perPage - 1) ~/ perPage);
-      final curPage = (curIdx ~/ perPage).clamp(0, pageCount - 1).toInt();
-      if (_page < 0) _page = curPage;
-      _page = _page.clamp(0, pageCount - 1).toInt();
-      final start = (_page * perPage).clamp(0, max(0, count - 1)).toInt();
-      final shown = all.sublist(start, min(start + perPage, count));
+      _ensureVisible(curIdx, count);
 
       final radius = max(14.0, art.width * 0.035);
-
-      final spots = <_Spot>[];
-      for (var i = 0; i < shown.length; i++) {
-        final spot = kLevelSpots[i];
-        spots.add(_Spot(
-          level: shown[i],
-          at: Offset(
-            art.left + spot.dx * art.width,
-            art.top + spot.dy * art.height,
-          ),
-          r: radius,
-        ));
-      }
-
-      // 当前单元 / 进度条
       final curLevel = all[curIdx];
       final unit = unitOfLesson(curLevel.lesson.id);
-      final unitLevels =
-          all.where((l) => unit?.lessons.any((x) => x.id == l.lesson.id) ?? false);
+      final unitLevels = all
+          .where((l) => unit?.lessons.any((x) => x.id == l.lesson.id) ?? false);
       final unitDone = unitLevels.where((l) => l.stars > 0).length;
 
       return Stack(
         clipBehavior: Clip.hardEdge,
         children: [
+          // 底图：左后拖会做透视旋转
           Positioned.fill(
             child: IgnorePointer(
-              child: IslandVideoBackground(
-                videoAsset: kIslandVideo,
-                posterAsset: kIslandArt,
-              ),
-            ),
-          ),
-          Positioned.fill(
-            child: IgnorePointer(
-              child: AnimatedBuilder(
-                animation: _pulse,
-                builder: (context, _) => CustomPaint(
-                  painter: _SpotPainter(spots, _pulse.value),
+              child: Transform(
+                alignment: Alignment.center,
+                transform: Matrix4.identity()
+                  ..setEntry(3, 2, 0.0012)
+                  ..rotateY(_rotY)
+                  ..scaleByDouble(1.35, 1.35, 1.0, 1.0),
+                child: const IslandVideoBackground(
+                  videoAsset: kIslandVideo,
+                  posterAsset: kIslandArt,
                 ),
               ),
             ),
           ),
-          for (final s in spots)
-            Positioned(
-              key: ValueKey('lvl-' + s.level.index.toString()),
-              left: s.at.dx - s.r,
-              top: s.at.dy - s.r,
-              width: s.r * 2,
-              height: s.r * 2,
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: () => widget.onStartLevel(_levelOf(s)),
-                child: const SizedBox.expand(),
+          // 圆盘
+          Positioned.fill(
+            child: IgnorePointer(
+              child: AnimatedBuilder(
+                animation: Listenable.merge([_pulse, _climbCtrl]),
+                builder: (context, _) {
+                  final spots = _layout(all, size, art, radius);
+                  return CustomPaint(
+                    painter: _SpotPainter(spots, _pulse.value),
+                  );
+                },
               ),
             ),
+          ),
+          // 手势：左右转岛 / 上下爬台阶 / 点圆盘
           Positioned.fill(
             child: GestureDetector(
               behavior: HitTestBehavior.translucent,
-              onHorizontalDragEnd: (d) {
-                final v = d.primaryVelocity ?? 0;
-                if (v < -120) {
-                  _goPage(_page + 1, pageCount);
-                } else if (v > 120) {
-                  _goPage(_page - 1, pageCount);
+              onHorizontalDragUpdate: (d) {
+                setState(() {
+                  _rotY = (_rotY + d.delta.dx * 0.006).clamp(-0.44, 0.44);
+                });
+              },
+              onVerticalDragUpdate: (d) {
+                _dragAccum += d.delta.dy;
+                while (_dragAccum <= -_stepPx) {
+                  _dragAccum += _stepPx;
+                  _goStep(1, count);
+                }
+                while (_dragAccum >= _stepPx) {
+                  _dragAccum -= _stepPx;
+                  _goStep(-1, count);
                 }
               },
               onTapUp: (d) {
+                final spots = _layout(all, size, art, radius);
                 _Spot? best;
                 var bestD = 1e9;
                 for (final s in spots) {
+                  if (s.opacity < 0.4) continue;
                   final dd = (s.at - d.localPosition).distance;
                   if (dd < s.r * 1.9 && dd < bestD) {
                     bestD = dd;
@@ -253,130 +338,156 @@ class _IslandMapState extends State<IslandMap>
               },
             ),
           ),
-          // 顶部：当前单元 + 本单元进度
-          Positioned(
-            left: 14,
-            top: 12,
-            child: Container(
-              padding: const EdgeInsets.fromLTRB(12, 7, 14, 7),
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(999),
-                color: Colors.white.withValues(alpha: 0.90),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.12),
-                    blurRadius: 8,
-                    offset: const Offset(0, 3),
-                  ),
-                ],
+          // 每个圆盘的独立热区（跟着爬台阶动画一起挪，给测试和辅助功能用）
+          Positioned.fill(
+            child: IgnorePointer(
+              child: AnimatedBuilder(
+                animation: _climbCtrl,
+                builder: (context, _) {
+                  final spots = _layout(all, size, art, radius);
+                  return Stack(
+                    children: [
+                      for (final s in spots)
+                        if (s.opacity > 0.5)
+                          Positioned(
+                            key: ValueKey('lvl-' + s.level.index.toString()),
+                            left: s.at.dx - s.r,
+                            top: s.at.dy - s.r,
+                            width: s.r * 2,
+                            height: s.r * 2,
+                            child: const SizedBox.expand(),
+                          ),
+                    ],
+                  );
+                },
               ),
+            ),
+          ),
+          // 左上：当前单元
+          Positioned(
+            left: 12,
+            top: 10,
+            child: _pill(
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Text(unit?.emoji ?? '🏝', style: const TextStyle(fontSize: 15)),
-                  const SizedBox(width: 6),
+                  Text(unit?.emoji ?? '🏝', style: const TextStyle(fontSize: 14)),
+                  const SizedBox(width: 5),
                   Text(
                     unit?.title ?? '闯关岛',
                     style: const TextStyle(
-                      fontSize: 13,
+                      fontSize: 12.5,
                       fontWeight: FontWeight.w800,
-                      color: Color(0xFF4C423A),
+                      color: Color(0xFF3F3A34),
                     ),
                   ),
-                  const SizedBox(width: 8),
+                  const SizedBox(width: 6),
                   Text(
                     '$unitDone/${unitLevels.length}',
                     style: const TextStyle(
-                      fontSize: 12,
+                      fontSize: 11.5,
                       fontWeight: FontWeight.w700,
-                      color: Color(0xFF9A8F86),
+                      color: Color(0xFF8A8078),
                     ),
                   ),
                 ],
               ),
             ),
           ),
-          // 右上：翻页（每页 10 关，共 78 关）
+          // 右上：当前关 + 一级一级往上/下
           Positioned(
             right: 12,
-            top: 12,
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 3),
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(999),
-                color: Colors.white.withValues(alpha: 0.90),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.12),
-                    blurRadius: 8,
-                    offset: const Offset(0, 3),
-                  ),
-                ],
-              ),
+            top: 10,
+            child: _pill(
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  _pageButton(
-                    key: const ValueKey('page-prev'),
-                    text: '◀',
-                    enabled: _page > 0,
-                    onTap: () => _goPage(_page - 1, pageCount),
-                  ),
                   Text(
-                    '${start + 1}-${start + shown.length} / $count',
+                    '第 ${curIdx + 1} / $count 关',
                     style: const TextStyle(
-                      fontSize: 12,
+                      fontSize: 12.5,
                       fontWeight: FontWeight.w800,
-                      color: Color(0xFF4C423A),
+                      color: Color(0xFF3F3A34),
                     ),
                   ),
-                  _pageButton(
-                    key: const ValueKey('page-next'),
-                    text: '▶',
-                    enabled: _page < pageCount - 1,
-                    onTap: () => _goPage(_page + 1, pageCount),
+                  const SizedBox(width: 4),
+                  _stepButton(
+                    key: const ValueKey('step-up'),
+                    text: '▲',
+                    onTap: () => _goStep(1, count),
+                  ),
+                  _stepButton(
+                    key: const ValueKey('step-down'),
+                    text: '▼',
+                    onTap: () => _goStep(-1, count),
                   ),
                 ],
+              ),
+            ),
+          ),
+          // 右下：把岛转回正面
+          Positioned(
+            right: 12,
+            bottom: widget.bottomInset + 70,
+            child: GestureDetector(
+              key: const ValueKey('rot-reset'),
+              onTap: () => setState(() => _rotY = 0),
+              child: Container(
+                width: 34,
+                height: 34,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: Colors.white.withValues(alpha: 0.86),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: 0.14),
+                      blurRadius: 8,
+                      offset: const Offset(0, 3),
+                    ),
+                  ],
+                ),
+                child: const Center(
+                  child: Text(
+                    '↺',
+                    style: TextStyle(
+                      fontSize: 17,
+                      fontWeight: FontWeight.w900,
+                      color: Color(0xFF6B6259),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+          // 底部提示
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: widget.bottomInset,
+            child: IgnorePointer(
+              child: Center(
+                child: Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(999),
+                    color: Colors.black.withValues(alpha: 0.28),
+                  ),
+                  child: const Text(
+                    '左右滑转岛 · 上下滑爬台阶',
+                    style: TextStyle(
+                      fontSize: 11,
+                      color: Colors.white,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
               ),
             ),
           ),
         ],
       );
     });
-  }
-
-  Widget _pageButton({
-    required Key key,
-    required String text,
-    required bool enabled,
-    required VoidCallback onTap,
-  }) {
-    return GestureDetector(
-      key: key,
-      behavior: HitTestBehavior.opaque,
-      onTap: enabled ? onTap : null,
-      child: Container(
-        width: 30,
-        height: 30,
-        margin: const EdgeInsets.symmetric(horizontal: 2),
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          color: enabled
-              ? const Color(0xFFFFB347)
-              : const Color(0xFFE1E4E8),
-        ),
-        child: Center(
-          child: Text(
-            text,
-            style: TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w900,
-              color: enabled ? Colors.white : const Color(0xFFAAB0B6),
-            ),
-          ),
-        ),
-      ),
-    );
   }
 
   MapLevel _levelOf(_Spot s) => MapLevel(
@@ -391,13 +502,66 @@ class _IslandMapState extends State<IslandMap>
         y: s.at.dy,
         px: s.r * 2,
       );
+
+  Widget _pill({required Widget child}) => Container(
+        padding: const EdgeInsets.fromLTRB(11, 6, 9, 6),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(999),
+          color: Colors.white.withValues(alpha: 0.92),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: 0.14),
+              blurRadius: 8,
+              offset: const Offset(0, 3),
+            ),
+          ],
+        ),
+        child: child,
+      );
+
+  Widget _stepButton({
+    required Key key,
+    required String text,
+    required VoidCallback onTap,
+  }) {
+    return GestureDetector(
+      key: key,
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: Container(
+        width: 26,
+        height: 26,
+        margin: const EdgeInsets.only(left: 3),
+        decoration: const BoxDecoration(
+          shape: BoxShape.circle,
+          color: Color(0xFFFFB347),
+        ),
+        child: Center(
+          child: Text(
+            text,
+            style: const TextStyle(
+              fontSize: 11,
+              fontWeight: FontWeight.w900,
+              color: Colors.white,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class _Spot {
   final MapLevel level;
   final Offset at;
   final double r;
-  const _Spot({required this.level, required this.at, required this.r});
+  final double opacity;
+  const _Spot({
+    required this.level,
+    required this.at,
+    required this.r,
+    this.opacity = 1,
+  });
 }
 
 /// 画圆盘：锁=灰、已过=绿、当前=橙 + 呼吸光
@@ -409,6 +573,7 @@ class _SpotPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     for (final s in spots) {
+      if (s.opacity < 0.02) continue;
       final l = s.level;
       final done = l.stars > 0;
       final locked = !l.unlocked;
@@ -417,51 +582,53 @@ class _SpotPainter extends CustomPainter {
           ? const Color(0xFFB9BEC6)
           : (done ? const Color(0xFF74CE5F) : const Color(0xFFFFB13D));
 
+      final opacity = s.opacity.clamp(0.0, 1.0);
+      final r = s.r;
+
       if (l.current) {
         final k = 0.88 + 0.12 * pulse;
         canvas.drawCircle(
           s.at,
-          s.r * 2.15 * k,
+          r * 2.15 * k,
           Paint()
             ..shader = RadialGradient(
               colors: [
-                const Color(0xFFFFD08A).withValues(alpha: 0.60),
+                const Color(0xFFFFD08A).withValues(alpha: 0.60 * opacity),
                 const Color(0xFFFFD08A).withValues(alpha: 0.0),
               ],
-            ).createShader(
-                Rect.fromCircle(center: s.at, radius: s.r * 2.15 * k)),
+            ).createShader(Rect.fromCircle(center: s.at, radius: r * 2.15 * k)),
         );
       }
 
       // 投影
       canvas.drawCircle(
-        s.at.translate(0, s.r * 0.12),
-        s.r * 1.05,
-        Paint()..color = Colors.black.withValues(alpha: 0.14),
+        s.at.translate(0, r * 0.12),
+        r * 1.05,
+        Paint()..color = Colors.black.withValues(alpha: 0.14 * opacity),
       );
 
-      // 圆盘：柔和径向渐变 + 白边，做出黏土玩具的厚度
+      // 圆盘本体：柔和径向渐变 + 白边（黏土玩具的厚度感）
       canvas.drawCircle(
         s.at,
-        s.r,
+        r,
         Paint()
           ..shader = RadialGradient(
             center: const Alignment(-0.28, -0.42),
             colors: [
-              Color.lerp(base, Colors.white, 0.38)!,
-              base,
-              Color.lerp(base, Colors.black, 0.16)!,
+              Color.lerp(base, Colors.white, 0.38)!.withValues(alpha: opacity),
+              base.withValues(alpha: opacity),
+              Color.lerp(base, Colors.black, 0.16)!.withValues(alpha: opacity),
             ],
             stops: const [0.0, 0.60, 1.0],
-          ).createShader(Rect.fromCircle(center: s.at, radius: s.r)),
+          ).createShader(Rect.fromCircle(center: s.at, radius: r)),
       );
       canvas.drawCircle(
         s.at,
-        s.r,
+        r,
         Paint()
           ..style = PaintingStyle.stroke
-          ..strokeWidth = s.r * 0.11
-          ..color = Colors.white.withValues(alpha: 0.9),
+          ..strokeWidth = r * 0.11
+          ..color = Colors.white.withValues(alpha: 0.9 * opacity),
       );
 
       // 关号
@@ -469,15 +636,15 @@ class _SpotPainter extends CustomPainter {
         text: TextSpan(
           text: (l.index + 1).toString(),
           style: TextStyle(
-            fontSize: s.r * 1.02,
+            fontSize: r * 1.02,
             height: 1.0,
             fontWeight: FontWeight.w900,
-            color: Colors.white,
+            color: Colors.white.withValues(alpha: opacity),
             shadows: [
               Shadow(
-                color: Colors.black.withValues(alpha: 0.30),
-                blurRadius: s.r * 0.16,
-                offset: Offset(0, s.r * 0.08),
+                color: Colors.black.withValues(alpha: 0.30 * opacity),
+                blurRadius: r * 0.16,
+                offset: Offset(0, r * 0.08),
               ),
             ],
           ),
@@ -488,39 +655,38 @@ class _SpotPainter extends CustomPainter {
 
       // 锁
       if (locked) {
-        final c = s.at.translate(0, s.r * 0.78);
+        final lc = s.at.translate(0, r * 0.78);
         canvas.drawRRect(
           RRect.fromRectAndRadius(
-            Rect.fromCenter(
-                center: c, width: s.r * 0.52, height: s.r * 0.42),
-            Radius.circular(s.r * 0.10),
+            Rect.fromCenter(center: lc, width: r * 0.52, height: r * 0.42),
+            Radius.circular(r * 0.10),
           ),
-          Paint()..color = const Color(0xFF6E767F),
+          Paint()..color = const Color(0xFF6E767F).withValues(alpha: opacity),
         );
         canvas.drawArc(
           Rect.fromCenter(
-              center: c.translate(0, -s.r * 0.20),
-              width: s.r * 0.34,
-              height: s.r * 0.40),
+              center: lc.translate(0, -r * 0.20),
+              width: r * 0.34,
+              height: r * 0.40),
           pi,
           pi,
           false,
           Paint()
             ..style = PaintingStyle.stroke
-            ..strokeWidth = s.r * 0.09
-            ..color = const Color(0xFF6E767F),
+            ..strokeWidth = r * 0.09
+            ..color = const Color(0xFF6E767F).withValues(alpha: opacity),
         );
       }
 
       // 星星
       for (var i = 0; i < l.stars; i++) {
-        final sx = s.at.dx + (i - (l.stars - 1) / 2) * s.r * 0.55;
-        _star(canvas, Offset(sx, s.at.dy + s.r * 1.32), s.r * 0.22);
+        final sx = s.at.dx + (i - (l.stars - 1) / 2) * r * 0.55;
+        _star(canvas, Offset(sx, s.at.dy + r * 1.32), r * 0.22, opacity);
       }
     }
   }
 
-  void _star(Canvas canvas, Offset c, double r) {
+  void _star(Canvas canvas, Offset c, double r, double opacity) {
     final p = Path();
     for (var i = 0; i < 10; i++) {
       final a = -pi / 2 + i * pi / 5;
@@ -529,21 +695,17 @@ class _SpotPainter extends CustomPainter {
       i == 0 ? p.moveTo(pt.dx, pt.dy) : p.lineTo(pt.dx, pt.dy);
     }
     p.close();
-    canvas.drawPath(p, Paint()..color = const Color(0xFFFFC83D));
+    canvas.drawPath(
+        p, Paint()..color = const Color(0xFFFFC83D).withValues(alpha: opacity));
     canvas.drawPath(
       p,
       Paint()
         ..style = PaintingStyle.stroke
         ..strokeWidth = r * 0.24
-        ..color = const Color(0xFFE8A21C),
+        ..color = const Color(0xFFE8A21C).withValues(alpha: opacity),
     );
   }
 
   @override
-  bool shouldRepaint(_SpotPainter old) =>
-      old.pulse != pulse ||
-      old.spots.length != spots.length ||
-      (spots.isNotEmpty &&
-          old.spots.isNotEmpty &&
-          old.spots.first.level.index != spots.first.level.index);
+  bool shouldRepaint(_SpotPainter old) => true;
 }
