@@ -5,19 +5,27 @@ import 'package:math_quest/pets.dart';
 import 'package:math_quest/screens/home.dart';
 import 'package:math_quest/screens/pets_house.dart';
 import 'package:math_quest/store.dart';
+import 'package:math_quest/widgets/island_map.dart';
+import 'package:math_quest/widgets/island_video_background.dart';
 import 'package:math_quest/widgets/pet_visit.dart';
 import 'package:math_quest/widgets/pet_video_stage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
-  setUp(() => kPetVideoEnabled = false);
-  tearDown(() => kPetVideoEnabled = true);
+  setUp(() {
+    kPetVideoEnabled = false;
+    kIslandVideoEnabled = false;
+  });
+  tearDown(() {
+    kPetVideoEnabled = true;
+    kIslandVideoEnabled = true;
+  });
 
   setUp(() {
     SharedPreferences.setMockInitialValues({});
   });
 
-  testWidgets('进首页：宠物自己跳出来舔一口，舔完自己跳走', (tester) async {
+  testWidgets('进首页：不再有卡通宠物跳出来，直接是岛', (tester) async {
     final store = ProgressStore();
     await store.load();
     store.resetAll();
@@ -35,11 +43,11 @@ void main() {
     await tester.pump(const Duration(milliseconds: 800));
     await tester.pump(const Duration(milliseconds: 200));
 
-    // 没有任何文字气泡，只有动作
-    expect(find.byType(PetVisitOverlay), findsOneWidget);
+    // 首页干干净净：没有卡通宠物挡在地图上
+    expect(find.byType(PetVisitOverlay), findsNothing);
+    expect(find.byType(IslandMap), findsOneWidget);
     expect(find.textContaining('主人'), findsNothing);
 
-    // 舔三下之后自己跳走
     await tester.pump(const Duration(seconds: 4));
     await tester.pump();
     expect(find.byType(PetVisitOverlay), findsNothing);
@@ -63,19 +71,19 @@ void main() {
     await tester.pump(const Duration(milliseconds: 800));
     await tester.pump(const Duration(milliseconds: 300));
 
-    expect(find.byType(PetVisitOverlay), findsOneWidget);
+    expect(find.byType(PetVisitOverlay), findsNothing);
     expect(find.text('❤️ 抱抱它'), findsOneWidget);
     expect(find.textContaining('主人'), findsNothing);
 
     await tester.tap(find.text('❤️ 抱抱它'));
     await tester.pump();
     expect(store.hasPet, isTrue);
-    // 抱完之后它继续凑过来舔
-    expect(find.byType(PetVisitOverlay), findsOneWidget);
+    // 抱完之后回到岛，不再有卡通宠物
     expect(find.text('❤️ 抱抱它'), findsNothing);
+    expect(find.byType(PetVisitOverlay), findsNothing);
   });
 
-  testWidgets('饿了的时候它会举着自己爱吃的鱼（不写字）', (tester) async {
+  testWidgets('饿了的时候底部宠物按钮上有红点', (tester) async {
     final store = ProgressStore();
     await store.load();
     store.resetAll();
@@ -97,10 +105,10 @@ void main() {
     await tester.pump(const Duration(milliseconds: 800));
     await tester.pump(const Duration(milliseconds: 300));
 
-    expect(find.byType(PetVisitOverlay), findsOneWidget);
-    // 北极熊吃鱼，不是骨头
-    expect(find.text('🐟'), findsWidgets);
-    expect(find.text('🍖'), findsNothing);
+    expect(find.byType(PetVisitOverlay), findsNothing);
+    // 底部第四个是宠物入口，显示名字和红点
+    expect(find.text(store.companion!.name), findsWidgets);
+    expect(store.companionHungry, isTrue);
   });
 
   testWidgets('家长点「再看一遍动画」：回首页重新演一遍开头，宠物不清空', (tester) async {
@@ -125,7 +133,7 @@ void main() {
     // 一开始是普通打招呼（没有"抱抱它"按钮）
     expect(find.text('❤️ 抱抱它'), findsNothing);
 
-    // 等这一遍演完
+    // 首页不再有卡通宠物
     await tester.pump(const Duration(seconds: 4));
     await tester.pump();
     expect(find.byType(PetVisitOverlay), findsNothing);
@@ -144,7 +152,7 @@ void main() {
     expect(store.hasPet, isTrue);
     expect(store.companion!.feeds, feedsBefore);
     expect(store.replayIntro, isFalse);
-    expect(find.byType(PetVisitOverlay), findsOneWidget);
+    expect(find.byType(PetVisitOverlay), findsNothing);
   });
 
   test('清空宠物：回到第一次，但关卡星星还在', () async {

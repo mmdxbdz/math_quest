@@ -7,7 +7,6 @@ import '../pets.dart';
 import '../store.dart';
 import '../theme.dart';
 import '../widgets/island_map.dart';
-import '../widgets/pet_visit.dart';
 import '../speech.dart';
 import 'mistakes.dart';
 import 'parent.dart';
@@ -27,8 +26,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   final ProgressStore store = ProgressStore();
   Timer? _greetTimer;
 
-  /// 宠物自己跳出来舔一口（不说话，纯动作）
-  bool _visiting = false;
 
   /// 第一次进游戏：北极熊幼仔自己跑到屏幕上等她
   bool _intro = false;
@@ -51,11 +48,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   }
 
   void _onEnter() {
-    if (!mounted || _intro || _visiting || _arrivalQueue.isNotEmpty) return;
+    if (!mounted || _intro || _arrivalQueue.isNotEmpty) return;
     if (!store.hasPet || store.replayIntro) {
       setState(() => _intro = true);
-    } else {
-      setState(() => _visiting = true);
     }
   }
 
@@ -69,7 +64,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       });
       return;
     }
-    if (_intro || _visiting || _arrivalQueue.isNotEmpty) return;
+    if (_intro || _arrivalQueue.isNotEmpty) return;
     if (store.replayIntro || !store.hasPet) {
       setState(() => _intro = true);
     }
@@ -90,7 +85,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    // 手机切回来：它再跳出来舔一口
+    // 手机切回来：看看要不要重演开头
     if (state == AppLifecycleState.resumed) _onEnter();
   }
 
@@ -98,10 +93,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   void _adoptIt() {
     if (!store.hasPet) store.adoptStarterPet();
     store.setReplayIntro(false);
-    setState(() {
-      _intro = false;
-      _visiting = true;
-    });
+    setState(() => _intro = false);
     Speech.cheer();
   }
 
@@ -198,18 +190,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               bottom: 0,
               child: SafeArea(top: false, child: _dock()),
             ),
-            // 宠物自己跳出来舔一口（点它就去它的家）
-            if (_visiting && store.companion != null)
-              Positioned.fill(
-                child: PetVisitOverlay(
-                  pet: store.companion!,
-                  hungry: store.companionHungry,
-                  onTap: _openPets,
-                  onDone: () {
-                    if (mounted) setState(() => _visiting = false);
-                  },
-                ),
-              ),
+
             // 第一次进游戏：门口的小北极熊
             if (_intro)
               Positioned.fill(
@@ -360,14 +341,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               child: _dockItem(
                 '🐾',
                 store.companion?.name ?? '宠物',
-                icon: store.companion == null
-                    ? null
-                    : PetAvatar(
-                        species: store.companion!.species,
-                        stage: store.companion!.stage,
-                        hatIndex: store.companion!.hatIndex,
-                        size: 24,
-                      ),
+
                 highlight: store.companion != null,
                 badge: store.companionHungry ? 1 : 0,
                 onTap: _openPets,
@@ -457,7 +431,25 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   }
 }
 
-/// 第一次进游戏：小北极熊自己跑到屏幕上，凑过来舔一口
+/// 各宠物的大表情（不画卡通，直接用系统表情）
+String speciesEmoji(String id) {
+  switch (id) {
+    case 'cat':
+      return '🐱';
+    case 'dog':
+      return '🐶';
+    case 'rabbit':
+      return '🐰';
+    case 'bear':
+      return '🐻';
+    case 'panda':
+      return '🐼';
+    default:
+      return '🐻‍❄️';
+  }
+}
+
+/// 第一次进游戏：雪球自己跑到屏幕上等她
 class _IntroOverlay extends StatelessWidget {
   final Pet pet;
   final VoidCallback onAdopt;
@@ -479,13 +471,24 @@ class _IntroOverlay extends StatelessWidget {
             child: Container(color: Colors.black.withValues(alpha: 0.22)),
           ),
         ),
-        // 小熊一直跳出来舔
-        Positioned.fill(
-          child: PetVisitOverlay(
-            pet: pet,
-            loop: true,
-            sizeFactor: 0.62,
-            bottomInset: 210,
+        // 真实的雪球（视频静帧），不再画卡通
+        Positioned(
+          left: 40,
+          right: 40,
+          top: 90,
+          bottom: 150,
+          child: Center(
+            child: AspectRatio(
+              aspectRatio: 4 / 3,
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(26),
+                child: Image.asset(
+                  'assets/pets/pet_room.jpg',
+                  fit: BoxFit.cover,
+                  alignment: const Alignment(0, 0.25),
+                ),
+              ),
+            ),
           ),
         ),
         // 抱抱它
@@ -554,11 +557,13 @@ class _ArrivalOverlay extends StatelessWidget {
           ),
         ),
         Positioned.fill(
-          child: PetVisitOverlay(
-            pet: Pet(speciesId: speciesId, name: sp.defaultName, feeds: 0, slot: 0),
-            loop: true,
-            sizeFactor: 0.58,
-            bottomInset: 230,
+          child: IgnorePointer(
+            child: Center(
+              child: Text(
+                speciesEmoji(speciesId),
+                style: const TextStyle(fontSize: 120),
+              ),
+            ),
           ),
         ),
         Positioned(
