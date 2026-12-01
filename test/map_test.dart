@@ -53,6 +53,9 @@ void main() {
     for (var i = 1; i < kLevelSpots.length; i++) {
       expect(kLevelSpots[i].dy, lessThan(kLevelSpots[i - 1].dy),
           reason: '第 $i 级台阶应该比上一级高');
+      final gap = kLevelSpots[i - 1] - kLevelSpots[i];
+      expect(gap.dy >= 0.030 || gap.dx.abs() >= 0.15, isTrue,
+          reason: '相邻两级的圆盘不能叠在一起（第 $i 级差 $gap）');
     }
   });
 
@@ -145,5 +148,26 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('lvl-3')), warnIfMissed: false);
     await tester.pump();
     expect(tapped?.stars, 2);
+  });
+
+  testWidgets('过关后橙色光点往上跳一级台阶（围着岛往上走）', (tester) async {
+    phone(tester);
+    final store = await freshStore();
+    for (final k in orderedLevelKeys.take(7)) {
+      store.finishLevel(k, 3);
+    }
+    await tester.pumpWidget(wrap(store, (_) {}));
+    await tester.pump(const Duration(milliseconds: 100));
+
+    final yCur = tester.getCenter(find.byKey(const ValueKey('lvl-7'))).dy;
+    final yPrev = tester.getCenter(find.byKey(const ValueKey('lvl-6'))).dy;
+    expect(yCur, lessThan(yPrev), reason: '当前关要比上一关更高');
+
+    // 再通一关：光点应该落到更高的一级
+    store.finishLevel(orderedLevelKeys[7], 3);
+    await tester.pumpWidget(wrap(store, (_) {}));
+    await tester.pump(const Duration(milliseconds: 400));
+    final yCur2 = tester.getCenter(find.byKey(const ValueKey('lvl-8'))).dy;
+    expect(yCur2, lessThan(yCur), reason: '过关后光点往上走一步');
   });
 }

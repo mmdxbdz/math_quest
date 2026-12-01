@@ -16,16 +16,16 @@ const String kIslandVideo = 'assets/island_loop.mp4';
 
 /// 10 级台阶在底图上的位置（归一化坐标，从山脚到山顶）
 const List<Offset> kLevelSpots = [
-  Offset(0.620, 0.870), // 山脚石板路
-  Offset(0.545, 0.790), // 第一个弯
-  Offset(0.470, 0.735), // 第一段石阶
-  Offset(0.400, 0.688), // 圆形花坛台
-  Offset(0.560, 0.645), // 右侧平台
-  Offset(0.600, 0.615), // 右中平台
-  Offset(0.500, 0.570), // 中间石阶
-  Offset(0.445, 0.530), // 中上平台
-  Offset(0.520, 0.500), // 上层石阶
-  Offset(0.455, 0.440), // 灯塔前平台
+  Offset(0.660, 0.930), // 沙滩上的石板路
+  Offset(0.598, 0.862), // 石路转弯
+  Offset(0.545, 0.800), // 石路中段
+  Offset(0.515, 0.730), // 第一段石阶口
+  Offset(0.505, 0.663), // 石阶上平台
+  Offset(0.560, 0.625), // 右侧石台
+  Offset(0.380, 0.573), // 左侧石台（绕过去）
+  Offset(0.648, 0.484), // 右中石台
+  Offset(0.470, 0.430), // 左侧上层石阶
+  Offset(0.510, 0.372), // 灯塔前的平台
 ];
 
 /// 一关 = 一个课时的一个阶段（基础 / 提高 / 挑战）
@@ -110,6 +110,13 @@ class _IslandMapState extends State<IslandMap> with TickerProviderStateMixin {
     duration: const Duration(milliseconds: 1600),
   )..repeat(reverse: true);
 
+  /// 当前关往上跳一格时弹一下
+  late final AnimationController _popCtrl = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 240),
+    value: 1,
+  );
+
   /// 爬一级台阶的动画
   late final AnimationController _climbCtrl = AnimationController(
     vsync: this,
@@ -189,12 +196,21 @@ class _IslandMapState extends State<IslandMap> with TickerProviderStateMixin {
       _lastCur = curIdx;
       return;
     }
-    // 只有"当前关"变了才重新对准台阶，免得手动爬台阶被拽回去
-    if (_lastCur != curIdx) {
-      _lastCur = curIdx;
-      if (_start != want) {
+    // 只有"当前关"变了才动，免得手动爬台阶被拽回去
+    if (_lastCur == curIdx) return;
+    _lastCur = curIdx;
+
+    final slot = curIdx - _start;
+    if (slot >= 0 && slot <= n - 1) {
+      // 还在台阶上：橙色光点往上跳一格
+      _popCtrl.forward(from: 0);
+    }
+    if (slot < 0 || slot > n - 1) {
+      // 爬出视野了：整片台阶往下滑一级，让当前关落在最上面那一级
+      final next = (curIdx - (n - 1)).clamp(0, max(0, count - n)).toInt();
+      if (next != _start) {
         _prevStart = _start;
-        _start = want;
+        _start = next;
         _climbCtrl.forward(from: 0);
       }
     }
@@ -292,11 +308,11 @@ class _IslandMapState extends State<IslandMap> with TickerProviderStateMixin {
           Positioned.fill(
             child: IgnorePointer(
               child: AnimatedBuilder(
-                animation: Listenable.merge([_pulse, _climbCtrl]),
+                animation: Listenable.merge([_pulse, _climbCtrl, _popCtrl]),
                 builder: (context, _) {
                   final spots = _layout(all, size, art, radius);
                   return CustomPaint(
-                    painter: _SpotPainter(spots, _pulse.value),
+                    painter: _SpotPainter(spots, _pulse.value, _popCtrl.value),
                   );
                 },
               ),
@@ -568,7 +584,8 @@ class _Spot {
 class _SpotPainter extends CustomPainter {
   final List<_Spot> spots;
   final double pulse;
-  const _SpotPainter(this.spots, this.pulse);
+  final double pop;
+  const _SpotPainter(this.spots, this.pulse, this.pop);
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -585,8 +602,11 @@ class _SpotPainter extends CustomPainter {
       final opacity = s.opacity.clamp(0.0, 1.0);
       final r = s.r;
 
+      // 当前关往上跳一格时弹一下
+      final bump = 1 + 0.30 * sin(pi * pop);
+
       if (l.current) {
-        final k = 0.88 + 0.12 * pulse;
+        final k = (0.88 + 0.12 * pulse) * bump;
         canvas.drawCircle(
           s.at,
           r * 2.15 * k,
@@ -607,10 +627,11 @@ class _SpotPainter extends CustomPainter {
         Paint()..color = Colors.black.withValues(alpha: 0.14 * opacity),
       );
 
-      // 圆盘本体：柔和径向渐变 + 白边（黏土玩具的厚度感）
+      // 圆盘本体：柔和径向渐变 + 白边
+      final rr = l.current ? r * bump : r;
       canvas.drawCircle(
         s.at,
-        r,
+        rr,
         Paint()
           ..shader = RadialGradient(
             center: const Alignment(-0.28, -0.42),
@@ -620,14 +641,14 @@ class _SpotPainter extends CustomPainter {
               Color.lerp(base, Colors.black, 0.16)!.withValues(alpha: opacity),
             ],
             stops: const [0.0, 0.60, 1.0],
-          ).createShader(Rect.fromCircle(center: s.at, radius: r)),
+          ).createShader(Rect.fromCircle(center: s.at, radius: rr)),
       );
       canvas.drawCircle(
         s.at,
-        r,
+        rr,
         Paint()
           ..style = PaintingStyle.stroke
-          ..strokeWidth = r * 0.11
+          ..strokeWidth = rr * 0.11
           ..color = Colors.white.withValues(alpha: 0.9 * opacity),
       );
 
