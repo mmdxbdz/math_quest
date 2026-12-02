@@ -5,6 +5,7 @@ import '../app_info.dart';
 import '../content/curriculum.dart';
 import '../pets.dart';
 import '../store.dart';
+import '../widgets/pet_video_stage.dart';
 import '../theme.dart';
 import '../widgets/island_map.dart';
 import '../speech.dart';
@@ -483,7 +484,7 @@ class _IntroOverlay extends StatelessWidget {
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(26),
                 child: Image.asset(
-                  'assets/pets/pet_room.jpg',
+                  petPosterOf(pet.speciesId),
                   fit: BoxFit.cover,
                   alignment: const Alignment(0, 0.25),
                 ),

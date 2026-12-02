@@ -1013,6 +1013,10 @@ class _PetRoomViewState extends State<_PetRoomView> {
     _actTimers.clear();
   }
 
+  /// 这只宠物有没有视频可放
+  bool get _videoWanted =>
+      kPetVideoEnabled && kPetVideoSpecies.contains(widget.pet.speciesId);
+
   void _setClip(PetClip c) {
     if (!mounted || _clip == c) return;
     setState(() => _clip = c);
@@ -1020,7 +1024,7 @@ class _PetRoomViewState extends State<_PetRoomView> {
 
   /// 动作 -> 视频片段：吃饭三口，喝完回 idle，睡觉就一直睡
   void _syncVideo(_PetAct act, int token) {
-    if (!kPetVideoEnabled || token == _lastToken) return;
+    if (!_videoWanted || token == _lastToken) return;
     _lastToken = token;
     _clearActTimers();
     switch (act) {
@@ -1057,7 +1061,7 @@ class _PetRoomViewState extends State<_PetRoomView> {
   @override
   void initState() {
     super.initState();
-    if (kPetVideoEnabled) {
+    if (_videoWanted) {
       // 一进门先打个招呼
       _clip = PetClip.happy;
       _actTimers.add(Timer(const Duration(milliseconds: 1800), () {
@@ -1210,16 +1214,20 @@ class _PetRoomViewState extends State<_PetRoomView> {
           return Stack(
             children: [
               // 视频模式：整屏铺满"真实的房间 + 真实动作的宠物"
-              if (kPetVideoEnabled)
+              if (_videoWanted)
                 Positioned.fill(
                   child: GestureDetector(
                     behavior: HitTestBehavior.opaque,
                     onTap: widget.onPetTap,
-                    child: PetVideoStage(clip: _clip, fit: BoxFit.cover),
+                    child: PetVideoStage(
+                      species: widget.pet.speciesId,
+                      clip: _clip,
+                      fit: BoxFit.cover,
+                    ),
                   ),
                 ),
               // 视频模式下用房间色调轻轻压一层，切换房间看得出区别
-              if (kPetVideoEnabled)
+              if (_videoWanted)
                 Positioned.fill(
                   child: IgnorePointer(
                     child: DecoratedBox(
@@ -1236,7 +1244,7 @@ class _PetRoomViewState extends State<_PetRoomView> {
                     ),
                   ),
                 ),
-              if (!kPetVideoEnabled) ...[
+              if (!_videoWanted) ...[
               // 墙
               Positioned.fill(
                 child: Container(
@@ -1303,7 +1311,7 @@ class _PetRoomViewState extends State<_PetRoomView> {
                   _draggableItem(room, slot, w),
               ],
               // 宠物（它自己会在屋里走）：视频模式下宠物在片子里，不再画一层
-              if (!kPetVideoEnabled)
+              if (!_videoWanted)
                 Positioned.fill(
                 child: Stack(
                   clipBehavior: Clip.none,
@@ -1329,7 +1337,7 @@ class _PetRoomViewState extends State<_PetRoomView> {
               ),
               // 食盒（画在宠物前面：看着就像它站在自己碗后面吃）
               // 视频模式：碗在片子里，这里只挂一枚"还有几份粮食"的小牌子
-              if (kPetVideoEnabled)
+              if (_videoWanted)
                 Positioned(
                   left: 10,
                   bottom: 10,
@@ -1374,8 +1382,9 @@ class _PetRoomViewState extends State<_PetRoomView> {
                     ),
                   ),
                 ),
-              if (!kPetVideoEnabled) _foodBowl(w),              // 水碗（右边，点一下就去喝水）
-              if (!kPetVideoEnabled) _waterBowl(w),
+              if (!_videoWanted) _foodBowl(w),
+              // 水碗（右边，点一下就去喝水）
+              if (!_videoWanted) _waterBowl(w),
               // 欢迎的爱心
               for (var i = 0; i < 5; i++)
                 AnimatedBuilder(

@@ -4,25 +4,38 @@ import 'package:video_player/video_player.dart';
 /// 测试里关掉（widget test 没有解码器），关掉就退回静态海报
 bool kPetVideoEnabled = true;
 
+/// 已经有视频的宠物（其他的走程序化版本）
+const Set<String> kPetVideoSpecies = {
+  'polar',
+  'cat',
+  'dog',
+  'rabbit',
+  'bear',
+  'panda',
+};
+
 /// 宠物动作片段：同一段连续镜头切出来的，房间和宠物完全一致
 enum PetClip { idle, eat, drink, happy, sleep }
 
-const String _kPoster = 'assets/pets/pet_room.jpg';
-
-String _assetOf(PetClip c) {
+String _clipName(PetClip c) {
   switch (c) {
     case PetClip.eat:
-      return 'assets/pets/pet_eat.mp4';
+      return 'eat';
     case PetClip.drink:
-      return 'assets/pets/pet_drink.mp4';
+      return 'drink';
     case PetClip.happy:
-      return 'assets/pets/pet_happy.mp4';
+      return 'happy';
     case PetClip.sleep:
-      return 'assets/pets/pet_sleep.mp4';
+      return 'sleep';
     case PetClip.idle:
-      return 'assets/pets/pet_idle.mp4';
+      return 'idle';
   }
 }
+
+String _assetOf(String species, PetClip c) =>
+    'assets/pets/pet_${species}_${_clipName(c)}.mp4';
+
+String petPosterOf(String species) => 'assets/pets/pet_${species}_room.jpg';
 
 /// 每个动作看得房间的哪一块（吃饭时往左看碗）
 Alignment alignmentOf(PetClip c) {
@@ -38,12 +51,18 @@ Alignment alignmentOf(PetClip c) {
   }
 }
 
-/// 房间 + 宠物的视频舞台：整屏铺满，切动作就换片段
+/// 房间 + 宠物的视频舞台：整块铺满，切动作就换片段
 class PetVideoStage extends StatefulWidget {
+  final String species;
   final PetClip clip;
   final BoxFit fit;
 
-  const PetVideoStage({super.key, required this.clip, this.fit = BoxFit.cover});
+  const PetVideoStage({
+    super.key,
+    required this.species,
+    required this.clip,
+    this.fit = BoxFit.cover,
+  });
 
   @override
   State<PetVideoStage> createState() => _PetVideoStageState();
@@ -51,37 +70,40 @@ class PetVideoStage extends StatefulWidget {
 
 class _PetVideoStageState extends State<PetVideoStage> {
   VideoPlayerController? _ctrl;
-  PetClip? _cur;
+  String? _cur;
   Alignment _align = Alignment.center;
+
+  String get _key => '${widget.species}/${widget.clip.name}';
 
   @override
   void initState() {
     super.initState();
     _align = alignmentOf(widget.clip);
-    _swap(widget.clip);
+    _swap();
   }
 
   @override
   void didUpdateWidget(PetVideoStage old) {
     super.didUpdateWidget(old);
-    if (old.clip != widget.clip) _swap(widget.clip);
+    if (old.clip != widget.clip || old.species != widget.species) _swap();
   }
 
-  Future<void> _swap(PetClip clip) async {
+  Future<void> _swap() async {
     if (!kPetVideoEnabled) return;
-    if (_cur == clip) return;
-    _cur = clip;
-    setState(() => _align = alignmentOf(clip));
+    final key = _key;
+    if (_cur == key) return;
+    _cur = key;
+    setState(() => _align = alignmentOf(widget.clip));
     final old = _ctrl;
     _ctrl = null;
     await old?.dispose();
-    final c = VideoPlayerController.asset(_assetOf(clip));
+    final c = VideoPlayerController.asset(_assetOf(widget.species, widget.clip));
     try {
       await c.initialize();
       await c.setLooping(true);
       await c.setVolume(0);
       await c.play();
-      if (!mounted || _cur != clip) {
+      if (!mounted || _cur != key) {
         await c.dispose();
         return;
       }
@@ -107,12 +129,17 @@ class _PetVideoStageState extends State<PetVideoStage> {
         fit: StackFit.expand,
         children: [
           Image.asset(
-            _kPoster,
+            petPosterOf(widget.species),
             fit: BoxFit.cover,
             alignment: _align,
-            errorBuilder: (_, __, ___) => const ColoredBox(
-              color: Color(0xFFE8D9C5),
-              child: Center(child: Text('🏠', style: TextStyle(fontSize: 40))),
+            errorBuilder: (_, __, ___) => Image.asset(
+              petPosterOf('polar'),
+              fit: BoxFit.cover,
+              alignment: _align,
+              errorBuilder: (_, __, ___) => const ColoredBox(
+                color: Color(0xFFE8D9C5),
+                child: Center(child: Text('🏠', style: TextStyle(fontSize: 40))),
+              ),
             ),
           ),
           if (ready)
