@@ -207,7 +207,7 @@ void main() {
     expect(find.text('❤️ 领它回家'), findsNothing);
   });
 
-  testWidgets('宠物住所：能换着陪哪只宠物玩', (tester) async {
+  testWidgets('宠物房：能换着陪哪只宠物玩', (tester) async {
     final store = ProgressStore();
     await store.load();
     store.resetAll();
@@ -227,7 +227,7 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
 
-    expect(find.textContaining('我的朋友们'), findsOneWidget);
+    expect(find.textContaining('My friends'), findsOneWidget);
     final second = store.pets[1].name;
     await tester.tap(find.text(second));
     await tester.pump();

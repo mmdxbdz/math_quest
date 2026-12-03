@@ -30,16 +30,16 @@ void main() {
   test('领养一只宠物：自动成为陪伴，并写进存档', () async {
     final store = ProgressStore();
     final pet = store.adoptPet('cat', 0);
-    expect(pet.name, '喵喵');
+    expect(pet.name, 'Kitty');
     expect(store.petCount, 1);
     expect(store.companion!.speciesId, 'cat');
-    expect(store.petOfSlot(0)!.name, '喵喵');
+    expect(store.petOfSlot(0)!.name, 'Kitty');
     expect(store.petOfSlot(1), isNull);
 
     // 重新加载存档，宠物还在
     await store.load();
     expect(store.petCount, 1);
-    expect(store.companion!.name, '喵喵');
+    expect(store.companion!.name, 'Kitty');
   });
 
   test('喂 3 顿长大一阶，喂满封顶在最高阶', () {
@@ -243,16 +243,16 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
 
-    expect(find.text('宠物住所'), findsWidgets);
+    expect(find.text('Pet House'), findsWidgets);
     expect(find.text(kStarterPetName), findsWidgets);
-    expect(find.text('客厅'), findsWidgets);
-    expect(find.text('卧室'), findsWidgets);
-    expect(find.text('小窝'), findsWidgets);
+    expect(find.text('Living room'), findsWidgets);
+    expect(find.text('Bedroom'), findsWidgets);
+    expect(find.text('Bed'), findsWidgets);
     // 往下面翻：宠物家的礼物箱
     await tester.drag(find.byType(ListView).first, const Offset(0, -600));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
-    expect(find.text('礼物箱'), findsWidgets);
+    expect(find.text('Gift box'), findsWidgets);
   });
 
   testWidgets('饿了会跑到饭碗边，头顶挂一份鱼（不写字）', (tester) async {
@@ -537,7 +537,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 100));
     }
     expect(sleepingAvatars(), isNotEmpty); // 真的躺下了
-    expect(find.text('叫醒'), findsOneWidget); // 按钮变成叫醒
+    expect(find.text('Wake'), findsOneWidget); // 按钮变成 Wake
 
     await tester.tap(find.byKey(const ValueKey('pet-act-sleep')));
     await tester.pump();
@@ -545,7 +545,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 100));
     }
     expect(sleepingAvatars(), isEmpty);
-    expect(find.text('睡觉'), findsOneWidget);
+    expect(find.text('Sleep'), findsOneWidget);
   });
 
   testWidgets('食盒空了点「装食盒」就补满，吃了还会有碎屑动作', (tester) async {
@@ -566,7 +566,7 @@ void main() {
     await tester.pumpWidget(const MaterialApp(home: PetsHouseScreen()));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 200));
-    expect(find.text('空'), findsOneWidget); // 食盒空了
+    expect(find.text('Empty'), findsWidgets); // 食盒空了
 
     await tester.tap(find.byKey(const ValueKey('pet-act-refill')));
     await tester.pump();

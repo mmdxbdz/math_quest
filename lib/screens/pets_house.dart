@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math';
 import 'package:flutter/material.dart';
 import '../pets.dart';
+import '../pets_en.dart';
 import '../widgets/pet_video_stage.dart';
 import '../soundfx.dart';
 import '../speech.dart';
@@ -50,7 +51,7 @@ class _PetsHouseScreenState extends State<PetsHouseScreen>
     for (var i = _licked; i < _lickBeats.length; i++) {
       if (_welcome.value >= _lickBeats[i]) {
         _licked = i + 1;
-        SoundFx.lick();
+        Speech.en('hi');
       }
     }
   }
@@ -83,17 +84,14 @@ class _PetsHouseScreenState extends State<PetsHouseScreen>
   void _refillBowl() {
     if (store.foodLeft >= kFoodBowlCap) return;
     store.addFood(kFoodBowlCap);
-    SoundFx.chime();
+    Speech.en('Yummy!');
     setState(() => _act = _PetAct.idle);
   }
 
   /// 它咬了一口：食盒少一份，成长 +1
   void _onBite() {
     final grew = store.eatOneBite();
-    if (grew) {
-      SoundFx.chime();
-      Speech.cheer();
-    }
+    if (grew) Speech.en('I grew bigger!');
   }
 
   void _onSip() {
@@ -109,8 +107,8 @@ class _PetsHouseScreenState extends State<PetsHouseScreen>
           child: _actButton(
             key: const ValueKey('pet-act-feed'),
             emoji: '🍚',
-            label: '喂它',
-            note: food > 0 ? '还有 $food 份' : '食盒空了',
+            label: 'Feed',
+            note: food > 0 ? '$food left' : 'Bowl empty',
             enabled: food > 0,
             onTap: () => _command(_PetAct.eat),
           ),
@@ -120,8 +118,8 @@ class _PetsHouseScreenState extends State<PetsHouseScreen>
           child: _actButton(
             key: const ValueKey('pet-act-drink'),
             emoji: '💧',
-            label: '喝水',
-            note: '去水碗',
+            label: 'Drink',
+            note: 'Water',
             onTap: () => _command(_PetAct.drink),
           ),
         ),
@@ -130,8 +128,8 @@ class _PetsHouseScreenState extends State<PetsHouseScreen>
           child: _actButton(
             key: const ValueKey('pet-act-sleep'),
             emoji: _dreaming ? '☀️' : '🌙',
-            label: _dreaming ? '叫醒' : '睡觉',
-            note: _dreaming ? '它睡着了' : '回小床',
+            label: _dreaming ? 'Wake' : 'Sleep',
+            note: _dreaming ? 'Asleep' : 'Bed',
             onTap: () => _command(_dreaming ? _PetAct.wake : _PetAct.sleep),
           ),
         ),
@@ -140,8 +138,8 @@ class _PetsHouseScreenState extends State<PetsHouseScreen>
           child: _actButton(
             key: const ValueKey('pet-act-refill'),
             emoji: '🧺',
-            label: '装食盒',
-            note: food >= kFoodBowlCap ? '已装满' : '装满粮食',
+            label: 'Refill',
+            note: food >= kFoodBowlCap ? 'Full' : 'Refill',
             onTap: _refillBowl,
           ),
         ),
@@ -160,7 +158,12 @@ class _PetsHouseScreenState extends State<PetsHouseScreen>
     return GestureDetector(
       key: key,
       behavior: HitTestBehavior.opaque,
-      onTap: enabled ? onTap : null,
+      onTap: enabled
+          ? () {
+              Speech.en(label);
+              onTap();
+            }
+          : null,
       child: Container(
         padding: const EdgeInsets.symmetric(vertical: 7),
         decoration: BoxDecoration(
@@ -185,16 +188,25 @@ class _PetsHouseScreenState extends State<PetsHouseScreen>
           children: [
             Text(emoji, style: const TextStyle(fontSize: 19)),
             const SizedBox(height: 1),
-            Text(
-              label,
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.bold,
-                color: enabled ? Colors.black87 : Colors.black38,
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 2),
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                softWrap: false,
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.bold,
+                  color: enabled ? Colors.black87 : Colors.black38,
+                ),
               ),
             ),
             Text(
               note,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              softWrap: false,
               style: TextStyle(
                 fontSize: 9,
                 color: enabled ? Colors.black45 : Colors.black26,
@@ -211,7 +223,7 @@ class _PetsHouseScreenState extends State<PetsHouseScreen>
     return Scaffold(
       backgroundColor: const Color(0xFFFFF6E4),
       appBar: AppBar(
-        title: const Text('宠物住所'),
+        title: const Text('Pet House'),
         backgroundColor: const Color(0xFFFFF6E4),
         foregroundColor: QuietBook.ink,
         elevation: 0,
@@ -272,14 +284,20 @@ class _PetsHouseScreenState extends State<PetsHouseScreen>
       children: [
         Row(
           children: [
-            Text('我的朋友们（${pets.length}）',
+            Text('My friends (${pets.length})',
                 style: const TextStyle(
                     fontSize: 15, fontWeight: FontWeight.bold)),
-            const Spacer(),
+            const SizedBox(width: 8),
             if (more && left > 0)
-              Text('再闯 $left 关来新朋友',
-                  style:
-                      const TextStyle(fontSize: 11, color: Colors.black54)),
+              Expanded(
+                child: Text(
+                  'Win $left more levels for a new friend',
+                  textAlign: TextAlign.right,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 11, color: Colors.black54),
+                ),
+              ),
           ],
         ),
         const SizedBox(height: 6),
@@ -295,7 +313,10 @@ class _PetsHouseScreenState extends State<PetsHouseScreen>
               final p = pets[i];
               final active = i == store.companionIndex;
               return GestureDetector(
-                onTap: () => setState(() => store.setCompanion(i)),
+                onTap: () {
+                  Speech.en(speciesEn(p.speciesId));
+                  setState(() => store.setCompanion(i));
+                },
                 child: Container(
                   width: 62,
                   padding: const EdgeInsets.symmetric(vertical: 4),
@@ -383,8 +404,8 @@ class _PetsHouseScreenState extends State<PetsHouseScreen>
           ),
           Text(
             next == null
-                ? '新朋友'
-                : (left > 0 ? '再 $left 关领${next.title}' : '领${next.title}'),
+                ? 'New friend'
+                : (left > 0 ? '$left more to adopt ' + speciesEn(next.id) : 'Adopt ' + speciesEn(next.id)),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: const TextStyle(fontSize: 9.5, color: Colors.black45),
@@ -430,7 +451,7 @@ class _PetsHouseScreenState extends State<PetsHouseScreen>
                         fontSize: 16, fontWeight: FontWeight.bold)),
                 const SizedBox(height: 2),
                 Text(
-                  pet.species.title + ' · ' + pet.stageName,
+                  speciesEn(pet.speciesId) + ' · ' + stageEn(pet.stage),
                   style: const TextStyle(fontSize: 12, color: Colors.black54),
                 ),
               ],
@@ -466,14 +487,15 @@ class _PetsHouseScreenState extends State<PetsHouseScreen>
       onTap: () {
         if (!unlocked) {
           ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-            content: Text('再收集 ' + need.toString() + ' 件家具，'
-                + r.name + '就开门啦～'),
+            content: Text('Collect ' + need.toString() + ' more items to open '
+                + roomEn(r.id) + '!'),
             duration: const Duration(seconds: 2),
           ));
+          Speech.en(roomEn(r.id));
           return;
         }
         setState(() => _room = r);
-        Speech.cheer();
+        Speech.en(roomEn(r.id));
       },
       child: Container(
         padding: const EdgeInsets.symmetric(vertical: 8),
@@ -492,7 +514,7 @@ class _PetsHouseScreenState extends State<PetsHouseScreen>
                     fontSize: 18, color: unlocked ? null : Colors.grey)),
             const SizedBox(height: 2),
             Text(
-              r.name,
+              roomEn(r.id),
               style: TextStyle(
                 fontSize: 11,
                 fontWeight: FontWeight.bold,
@@ -501,8 +523,8 @@ class _PetsHouseScreenState extends State<PetsHouseScreen>
             ),
             Text(
               unlocked
-                  ? (r.id == _room.id ? '正在这里' : '去看看')
-                  : '再收 ' + need.toString() + ' 件',
+                  ? (r.id == _room.id ? 'You are here' : 'Go see')
+                  : 'Collect ' + need.toString() + ' more',
               style: TextStyle(
                 fontSize: 9,
                 color: unlocked
@@ -525,19 +547,26 @@ class _PetsHouseScreenState extends State<PetsHouseScreen>
         Row(
           children: [
             Text(
-              pet.species.title + ' · ' + pet.stageName,
+              speciesEn(pet.speciesId) + ' · ' + stageEn(pet.stage),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
               style: const TextStyle(fontSize: 12.5, color: Colors.black54),
             ),
-            const Spacer(),
-            Text(
-              pet.maxed
-                ? '已吃成圆滚滚'
-                : '再吃 ' +
-                    pet.feedsToNext.toString() +
-                    ' 口长大 · 食盒还有 ' +
-                    store.foodLeft.toString() +
-                    ' 份',
-              style: const TextStyle(fontSize: 12.5, color: Colors.orange),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                pet.maxed
+                    ? 'All grown up!'
+                    : 'Eat ' +
+                        pet.feedsToNext.toString() +
+                        ' more · ' +
+                        store.foodLeft.toString() +
+                        ' in bowl',
+                textAlign: TextAlign.right,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontSize: 12.5, color: Colors.orange),
+              ),
             ),
           ],
         ),
@@ -565,13 +594,19 @@ class _PetsHouseScreenState extends State<PetsHouseScreen>
           children: [
             const Icon(Icons.home, size: 16, color: Colors.lightBlue),
             const SizedBox(width: 6),
-            Text(_room.name + '的布置',
-                style: const TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.bold,
-                    color: QuietBook.ink)),
-            const Spacer(),
-            Text('点一下换 · 按住拖动挪位置',
+            Flexible(
+              child: Text(roomEn(_room.id) + ' layout',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.bold,
+                      color: QuietBook.ink)),
+            ),
+            const SizedBox(width: 8),
+            Text('Tap to swap · hold to drag',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
                 style: TextStyle(fontSize: 10.5, color: Colors.grey.shade600)),
           ],
         ),
@@ -592,7 +627,10 @@ class _PetsHouseScreenState extends State<PetsHouseScreen>
     final gift = store.giftPlacedAt(_room.id, slot.type);
     return InkWell(
       borderRadius: BorderRadius.circular(16),
-      onTap: () => _configure(_room, slot),
+      onTap: () {
+        Speech.en(slotEn(slot.type));
+        _configure(_room, slot);
+      },
       child: Container(
         height: 92,
         padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 4),
@@ -621,7 +659,7 @@ class _PetsHouseScreenState extends State<PetsHouseScreen>
             FittedBox(
               fit: BoxFit.scaleDown,
               child: Text(
-                slot.name,
+                slotEn(slot.type),
                 style: const TextStyle(
                     fontSize: 10.5, fontWeight: FontWeight.bold),
               ),
@@ -629,7 +667,7 @@ class _PetsHouseScreenState extends State<PetsHouseScreen>
             FittedBox(
               fit: BoxFit.scaleDown,
               child: Text(
-                gift?.name ?? slot.hint,
+                gift == null ? '' : giftEn(gift.id),
                 maxLines: 1,
                 style: TextStyle(
                     fontSize: 9,
@@ -661,14 +699,14 @@ class _PetsHouseScreenState extends State<PetsHouseScreen>
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              slot.name + ' 放什么？',
+              slotEn(slot.type) + ': what goes here?',
               style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
             ),
             const SizedBox(height: 4),
             Text(
               owned.isEmpty
-                  ? '还没有这类家具，闯关会掉落小礼品哦～'
-                  : '挑一件摆在这里，也可以按住它拖动位置',
+                  ? 'No items of this kind yet — win levels to earn gifts'
+                  : 'Pick one to place here, or hold and drag it',
               style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
             ),
             const SizedBox(height: 12),
@@ -695,7 +733,7 @@ class _PetsHouseScreenState extends State<PetsHouseScreen>
       onTap: () {
         store.placeGift(room.id, slot.type, gift?.id);
         Navigator.of(ctx).pop();
-        Speech.cheer();
+        Speech.en(gift == null ? slotEn(slot.type) : giftEn(gift.id));
       },
       child: Container(
         width: 86,
@@ -713,7 +751,7 @@ class _PetsHouseScreenState extends State<PetsHouseScreen>
             Text(gift?.emoji ?? '🚫', style: const TextStyle(fontSize: 24)),
             const SizedBox(height: 4),
             Text(
-              gift?.name ?? '收起来',
+              gift == null ? 'Put away' : giftEn(gift.id),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: const TextStyle(fontSize: 11),
@@ -735,7 +773,7 @@ class _PetsHouseScreenState extends State<PetsHouseScreen>
           children: [
             const Icon(Icons.card_giftcard, size: 16, color: Colors.deepOrange),
             const SizedBox(width: 6),
-            const Text('礼物箱',
+            const Text('Gift box',
                 style: TextStyle(
                     fontSize: 15,
                     fontWeight: FontWeight.bold,
@@ -746,7 +784,7 @@ class _PetsHouseScreenState extends State<PetsHouseScreen>
           ],
         ),
         const SizedBox(height: 4),
-        const Text('闯关就能得到新家具，点一下直接摆进当前房间',
+        const Text('Win levels to get new items — tap to place one here',
             style: TextStyle(fontSize: 11.5, color: Colors.black54)),
         const SizedBox(height: 10),
         if (owned.isEmpty)
@@ -758,7 +796,7 @@ class _PetsHouseScreenState extends State<PetsHouseScreen>
               borderRadius: BorderRadius.circular(14),
             ),
             child: const Text(
-              '还空空的，去闯一关吧～',
+              'Empty — go win a level!',
               textAlign: TextAlign.center,
               style: TextStyle(fontSize: 12.5, color: Colors.black45),
             ),
@@ -781,9 +819,9 @@ class _PetsHouseScreenState extends State<PetsHouseScreen>
       borderRadius: BorderRadius.circular(14),
       onTap: () {
         store.placeGift(_room.id, g.slot, g.id);
-        Speech.cheer();
+        Speech.en(giftEn(g.id));
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-          content: Text('把' + g.name + '摆到' + _room.name + '啦～'),
+          content: Text('Placed ' + giftEn(g.id) + ' in ' + roomEn(_room.id)),
           duration: const Duration(seconds: 2),
         ));
       },
@@ -802,13 +840,13 @@ class _PetsHouseScreenState extends State<PetsHouseScreen>
             Text(g.emoji, style: const TextStyle(fontSize: 22)),
             const SizedBox(height: 3),
             Text(
-              g.name,
+              giftEn(g.id),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: const TextStyle(fontSize: 10.5),
             ),
             Text(
-              placed ? '摆在中' : '点我摆上',
+              placed ? 'Placed' : 'Place',
               style: TextStyle(
                 fontSize: 9,
                 color: placed ? Colors.lightBlue : Colors.grey.shade500,
@@ -828,7 +866,7 @@ class _PetsHouseScreenState extends State<PetsHouseScreen>
       _command(_PetAct.wake);
       return;
     }
-    Speech.cheer();
+    Speech.en('hi');
     _welcome.forward(from: 0);
   }
 
@@ -839,28 +877,28 @@ class _PetsHouseScreenState extends State<PetsHouseScreen>
     final name = await showDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('给它取个名字'),
+        title: const Text('Name your pet'),
         content: TextField(
           controller: controller,
           autofocus: true,
           maxLength: 8,
-          decoration: const InputDecoration(hintText: '比如 雪球、团子、北极'),
+          decoration: const InputDecoration(hintText: 'e.g. Snowy, Fluffy, Polar'),
           onSubmitted: (v) => Navigator.of(ctx).pop(v),
         ),
         actions: [
           TextButton(
-              onPressed: () => Navigator.of(ctx).pop(), child: const Text('算了')),
+              onPressed: () => Navigator.of(ctx).pop(), child: const Text('Cancel')),
           FilledButton(
             style: FilledButton.styleFrom(backgroundColor: Colors.orange),
             onPressed: () => Navigator.of(ctx).pop(controller.text),
-            child: const Text('就叫这个'),
+            child: const Text('Use this'),
           ),
         ],
       ),
     );
     if (name == null) return;
     store.renamePet(store.companionIndex, name);
-    Speech.cheer();
+    Speech.en(name);
   }
 
   void _pickHat() {
@@ -869,7 +907,7 @@ class _PetsHouseScreenState extends State<PetsHouseScreen>
     showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('挑个帽子戴'),
+        title: const Text('Pick a hat'),
         content: Wrap(
           spacing: 10,
           runSpacing: 10,
@@ -880,7 +918,7 @@ class _PetsHouseScreenState extends State<PetsHouseScreen>
         actions: [
           TextButton(
               onPressed: () => Navigator.of(ctx).pop(),
-              child: const Text('好了')),
+              child: const Text('Done')),
         ],
       ),
     );
@@ -889,7 +927,7 @@ class _PetsHouseScreenState extends State<PetsHouseScreen>
   Widget _hatOption(BuildContext ctx, int i, Pet pet) {
     final unlocked = petHatUnlocked(i, pet.stage);
     final selected = pet.hatIndex == i;
-    final label = i == 0 ? '不戴' : kPetHats[i];
+    final label = i == 0 ? 'None' : kPetHats[i];
     return InkWell(
       borderRadius: BorderRadius.circular(14),
       onTap: unlocked
@@ -916,7 +954,7 @@ class _PetsHouseScreenState extends State<PetsHouseScreen>
                     fontSize: 24, color: unlocked ? null : Colors.grey)),
             const SizedBox(height: 4),
             Text(
-              unlocked ? label : '第 ' + petHatUnlockStage(i).toString() + ' 阶',
+              unlocked ? label : 'Stage ' + petHatUnlockStage(i).toString(),
               style: TextStyle(
                 fontSize: 11,
                 color: unlocked ? Colors.black87 : Colors.grey,
@@ -1137,7 +1175,7 @@ class _PetRoomViewState extends State<_PetRoomView> {
                 border: Border.all(color: const Color(0xFF8A5A31), width: 1.5),
               ),
               child: Text(
-                full ? '×$n' : '空',
+                full ? '×$n' : 'Empty',
                 key: const ValueKey('pet-food-count'),
                 style: TextStyle(
                   fontSize: 10,
@@ -1147,7 +1185,7 @@ class _PetRoomViewState extends State<_PetRoomView> {
               ),
             ),
             Text(
-              full ? '食盒' : '点我装粮',
+              full ? 'Food' : 'Tap to fill',
               style: TextStyle(
                 fontSize: 8.5,
                 color: full ? Colors.black54 : Colors.deepOrange,
@@ -1186,14 +1224,14 @@ class _PetRoomViewState extends State<_PetRoomView> {
                 border: Border.all(color: const Color(0xFF3E8FB0), width: 1.5),
               ),
               child: const Text(
-                '水',
+                'Water',
                 style: TextStyle(
                     fontSize: 9,
                     fontWeight: FontWeight.bold,
                     color: Colors.white),
               ),
             ),
-            const Text('喝水',
+            const Text('Drink',
                 style: TextStyle(fontSize: 8.5, color: Colors.black54)),
           ],
         ),
@@ -1370,7 +1408,7 @@ class _PetRoomViewState extends State<_PetRoomView> {
                           Text(
                             store.foodLeft > 0
                                 ? '×${store.foodLeft}'
-                                : '点我装粮',
+                                : 'Tap to fill',
                             style: const TextStyle(
                               fontSize: 11,
                               fontWeight: FontWeight.w800,
@@ -1419,7 +1457,7 @@ class _PetRoomViewState extends State<_PetRoomView> {
                         borderRadius: BorderRadius.circular(10),
                       ),
                       child: const Text(
-                        '按住家具拖动 · 点合影相框看照片',
+                        'Drag furniture · tap the frame',
                         style: TextStyle(fontSize: 10, color: Colors.white),
                       ),
                     ),
@@ -1737,7 +1775,7 @@ class _PetActorState extends State<_PetActor>
       dur: 0.3,
       onStart: () {
         _drinking = true;
-        SoundFx.lick();
+        Speech.en('water');
         widget.onSip();
       },
       apply: (t) => _dip = sin(t * pi) * 0.85,
@@ -1999,11 +2037,11 @@ class _EmptyHouse extends StatelessWidget {
           children: const [
             Text('🏠', style: TextStyle(fontSize: 72)),
             SizedBox(height: 14),
-            Text('房子还空着',
+            Text('Your house is empty',
                 style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
             SizedBox(height: 8),
             Text(
-              '回到岛上，门口有只北极熊幼仔在等你哦～',
+              'Go back to the island and adopt a pet!',
               textAlign: TextAlign.center,
               style:
                   TextStyle(fontSize: 14, color: Colors.black54, height: 1.6),

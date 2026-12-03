@@ -8,12 +8,12 @@ class Speech {
   static bool _ready = false;
 
   static const List<String> _cheer = [
-    '答对啦！真棒！',
+    '答对了！真棒！',
     '哇，太厉害了！',
     '聪明！全对小天才！',
     '答对了，为你鼓掌！',
     '好厉害呀，再来一题！',
-    '答对咯，奖励你一个小星星！',
+    '答对了，奖励你一个小星星！',
   ];
 
   static const List<String> _encourage = [
@@ -58,11 +58,16 @@ class Speech {
   /// 说一句指定的话（宠物饿了、提醒闯关等）
   static Future<void> say(String text) => _speak(text);
 
-  static Future<void> _speak(String text) async {
+  /// 念英文（宠物房的单词都是英文）
+  static Future<void> en(String text) => _speak(text, lang: 'en-US');
+
+  static Future<void> _speak(String text, {String lang = 'zh-CN'}) async {
     if (!ProgressStore().soundOn) return;
     try {
       await _ensure();
       await _tts?.stop();
+      await _tts?.setLanguage(lang);
+      await _tts?.setSpeechRate(lang == 'en-US' ? 0.45 : 0.55);
       await _tts?.speak(text);
     } catch (_) {
       // 设备没有 TTS 引擎时静默失败，不影响答题

@@ -15,7 +15,7 @@ bool petHatUnlocked(int hat, int stage) => stage >= petHatUnlockStage(hat);
 
 /// 开局就等在家里的那只北极熊幼仔
 const String kStarterPetSpecies = 'polar';
-const String kStarterPetName = '雪球';
+const String kStarterPetName = 'Snowy';
 
 /// 每闯满这么多关，就有一位新朋友跑到家里来（第 1 只是开场送的）
 const int kPetUnlockEveryLevels = 6;
@@ -226,7 +226,7 @@ const List<PetSpecies> kPetSpecies = [
   PetSpecies(
     id: 'cat',
     title: '小猫',
-    defaultName: '喵喵',
+    defaultName: 'Kitty',
     food: '🐟',
     body: Color(0xFFFFC98B),
     belly: Color(0xFFFFEBD2),
@@ -239,7 +239,7 @@ const List<PetSpecies> kPetSpecies = [
   PetSpecies(
     id: 'dog',
     title: '小狗',
-    defaultName: '豆豆',
+    defaultName: 'Corgi',
     food: '🍖',
     body: Color(0xFFF0D3A8),
     belly: Color(0xFFFDF4E3),
@@ -252,7 +252,7 @@ const List<PetSpecies> kPetSpecies = [
   PetSpecies(
     id: 'rabbit',
     title: '小兔',
-    defaultName: '白团',
+    defaultName: 'Bunny',
     food: '🥕',
     body: Color(0xFFFDF6F6),
     belly: Color(0xFFFFEEF4),
@@ -265,7 +265,7 @@ const List<PetSpecies> kPetSpecies = [
   PetSpecies(
     id: 'bear',
     title: '小熊',
-    defaultName: '棕棕',
+    defaultName: 'Brownie',
     food: '🍯',
     body: Color(0xFFC89B78),
     belly: Color(0xFFE7C9AF),
@@ -278,7 +278,7 @@ const List<PetSpecies> kPetSpecies = [
   PetSpecies(
     id: 'panda',
     title: '熊猫',
-    defaultName: '团团',
+    defaultName: 'Panda',
     food: '🎋',
     body: Color(0xFFF7F7F7),
     belly: Color(0xFFFFFFFF),
@@ -291,7 +291,7 @@ const List<PetSpecies> kPetSpecies = [
   PetSpecies(
     id: 'fox',
     title: '小狐狸',
-    defaultName: '橙子',
+    defaultName: 'Foxie',
     food: '🍇',
     body: Color(0xFFFFAE6B),
     belly: Color(0xFFFFF0DE),
@@ -304,7 +304,7 @@ const List<PetSpecies> kPetSpecies = [
   PetSpecies(
     id: 'pig',
     title: '小猪',
-    defaultName: '圆宝',
+    defaultName: 'Piggy',
     food: '🌽',
     body: Color(0xFFFFC2D1),
     belly: Color(0xFFFFE2EA),
@@ -317,7 +317,7 @@ const List<PetSpecies> kPetSpecies = [
   PetSpecies(
     id: 'polar',
     title: '北极熊',
-    defaultName: '雪球',
+    defaultName: 'Snowy',
     food: '🐟',
     body: Color(0xFFF6FBFF),
     belly: Color(0xFFFFFFFF),
@@ -330,7 +330,7 @@ const List<PetSpecies> kPetSpecies = [
   PetSpecies(
     id: 'frog',
     title: '青蛙',
-    defaultName: '呱呱',
+    defaultName: 'Froggy',
     food: '🦟',
     body: Color(0xFFA8DF87),
     belly: Color(0xFFE3F7CF),
